@@ -9,7 +9,7 @@
 
 **Architecture:** One `tasks/main.yml` for the one OS family left. `tests/converge.sh` applies the
 role to the disposable machine it runs on and checks the result; `tests/Dockerfile` makes such a
-machine from a plain image; the workflow runs the script on the Ubuntu runner and in Debian 13.
+machine from `debian:13`; the workflow runs the script on the Ubuntu runner and in Debian 13.
 
 **Tech Stack:** ansible-core 2.21.3, ansible-lint 26.11.1, bash, Docker, GitHub Actions.
 
@@ -47,8 +47,8 @@ machine from a plain image; the workflow runs the script on the Ubuntu runner an
 
 **Interfaces:**
 - Produces: `tests/converge.sh`, no arguments, run as root with `ansible-playbook` on `PATH`; exit 0
-  means every check passed, otherwise it prints `FAIL: <reason>`. `tests/Dockerfile` takes the build
-  argument `IMAGE`, boots systemd and has `ansible-playbook` on `PATH`.
+  means every check passed, otherwise it prints `FAIL: <reason>`. `tests/Dockerfile` boots
+  systemd and has `ansible-playbook` on `PATH`.
 
 - [ ] **Step 1: Write the test playbook and inventory**
 
@@ -65,7 +65,7 @@ ntp_crypto: false
 
 - [ ] **Step 2: Write `tests/Dockerfile`**
 
-From `${IMAGE}`: install `systemd-sysv systemd-timesyncd python3-venv python3-apt sudo` without
+From `debian:13`: install `systemd-sysv systemd-timesyncd python3-venv python3-apt sudo` without
 recommended packages, create `/venv` with `ansible-core==2.21.3`, put `/venv/bin` first on `PATH`,
 command `/sbin/init`.
 
@@ -97,7 +97,7 @@ each time. Checks, in this order:
 Build and start the machine, each command on its own:
 
 ```
-docker build -t ntp-test --build-arg IMAGE=debian:13 tests
+docker build -t ntp-test tests
 docker run -d --rm --name ntp-test --privileged --tmpfs /run --tmpfs /run/lock -v <checkout>:/role:ro ntp-test
 docker exec ntp-test /role/tests/converge.sh
 ```
