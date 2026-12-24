@@ -27,8 +27,8 @@ machine from a plain image; the workflow runs the script on the Ubuntu runner an
 ## Review Focus
 
 1. A removed variable set to `false` (its documented "off"): the role runs. In `tests/test.yml`.
-2. `ntp_pkg_version` set to the installed version: the run succeeds, nothing changes. Check 7.
-3. `--tags service` alone: works; today it fails because the OS variables are not loaded. Check 8.
+2. `ntp_pkg_version` set to the installed version, and to one that does not exist. Check 7.
+3. One tag alone: works; today it fails because the OS variables are not loaded. Checks 5 to 8.
 4. A host that already runs `systemd-timesyncd`: apt replaces it. It is in the test image.
 5. The config check passes only because the log is empty: check 3 first requires the line that names
    `/etc/ntpsec/ntp.conf`.
@@ -71,8 +71,9 @@ command `/sbin/init`.
 
 - [ ] **Step 3: Write `tests/converge.sh`**
 
-It works from the repository root, waits at most 60 s for systemd to answer, and keeps each
-playbook run's output for the checks. Checks, in this order:
+It works from the repository root, prints `ansible-playbook --version`, waits at most 60 s for
+systemd to answer, and keeps each playbook run's output for the checks. It needs a fresh machine
+each time. Checks, in this order:
 
 1. `/var/log/ntpsec` does not exist; the first run succeeds; the second has `changed=0`; neither
    output contains `DEPRECATION WARNING`.
@@ -81,13 +82,15 @@ playbook run's output for the checks. Checks, in this order:
    `parsing file: /etc/ntpsec/ntp.conf`, and no line matches
    `syntax error|ignored|no-op|[Cc]ouldn.t open|failed to open|statistics directory`.
 4. `/var/log/ntpsec` belongs to `ntpsec:ntpsec`, and a non-empty file appears in it within 60 s.
-5. A run with `ntp_broadcast=192.0.2.255` fails, and its output contains
+5. A run with `ntp_broadcast=192.0.2.255` and `--tags service` fails, and its output contains
    `NTPsec does not support ntp_broadcast`.
-6. A run with `ntp_statsdir` set to a fresh `0750` root-owned folder succeeds and leaves
-   owner, group and mode as they were.
-7. A run with `ntp_pkg_version` set to the version `dpkg-query` reports, and the test's own
-   variables otherwise, succeeds with `--tags package` and `changed=0`.
-8. A run with `--tags service` succeeds.
+6. A run with `--tags configuration` and `ntp_statsdir` set to a fresh `0750` root-owned folder
+   succeeds, `/etc/ntpsec/ntp.conf` then names that folder, and its owner, group and mode are as
+   they were.
+7. With `--tags package`: a run with `ntp_pkg_version` set to the version `dpkg-query` reports
+   succeeds with `changed=0`; a run with `ntp_pkg_version=0.0` fails and its output names
+   `ntpsec=0.0`.
+8. After `systemctl stop ntpsec`, a run with `--tags service` succeeds and the service is active.
 
 - [ ] **Step 4: See it fail on the old role**
 
@@ -100,6 +103,9 @@ docker exec ntp-test-<name> /role/tests/converge.sh
 ```
 
 Expected: FAIL at the first run, `The 'ansible.builtin.include' action plugin has been removed`.
+
+The Ubuntu image is for this local run only, which the signed spec asks for ("a container of each
+system"). Nothing committed names it: the workflow uses `debian:13` and the runner.
 
 - [ ] **Step 5: Write the role**
 
@@ -126,9 +132,18 @@ Then `ansible-playbook -i tests/inventory tests/test.yml --syntax-check` and
 
 - [ ] **Step 7: Revert checks**
 
-Break the role one way at a time, see the named check fail, restore it: config written to
-`/etc/ntp.conf` (2 or 3), `notrap` back in a default (3), folder tasks removed (3 or 4), folder
-always owned by `ntpsec` (6), assert removed (5).
+Each in a copy of the checkout in the scratch folder and in its own fresh `debian:13` container, so
+earlier runs hide nothing. The script must fail at the named check, with that check's reason:
+
+| Broken on purpose | Fails at |
+|---|---|
+| config written to `/etc/ntp.conf` | 2 |
+| `notrap` back in a default restriction | 3 |
+| both folder tasks removed | 3 |
+| the folder always given to `ntpsec` | 6 |
+| the assert removed | 5 |
+| `ntp_pkg_version` ignored | 7 |
+| the `service` tag removed | 8 |
 
 - [ ] **Step 8: Commit** `Move the role to NTPsec and current Ansible`
 
@@ -148,7 +163,7 @@ versions.
 | Job | Does |
 |---|---|
 | `static` | syntax-check, then `ansible-lint --strict --profile production`; fails if either output contains `DEPRECATION WARNING` |
-| `converge` | matrix: `ubuntu-24.04` runs `tests/converge.sh` with `sudo` on the runner; `debian-13` runs the three Docker commands of Task 1. Not fail-fast |
+| `converge` | matrix: `ubuntu-24.04` runs `sudo env "PATH=$PATH" tests/converge.sh` on the runner, with the virtual environment first on `PATH`, because sudo resets it; `debian-13` runs the three Docker commands of Task 1. Not fail-fast |
 
 - [ ] **Step 2: Check it before pushing**
 
