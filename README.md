@@ -42,7 +42,8 @@ The AppArmor profile of the package only lets the daemon use these paths:
 - `/etc/ntpsec/ntp.keys` for `ntp_keys`
 - `/etc/ntpsec/ntp.d/*.conf` for `ntp_includefile`
 
-To use another path, allow it in `/etc/apparmor.d/local/usr.sbin.ntpd`.
+To use another path, allow it in `/etc/apparmor.d/local/usr.sbin.ntpd` and run
+`apparmor_parser -r /etc/apparmor.d/usr.sbin.ntpd`.
 
 The role does not check the lines in `ntp_restrict`, `ntp_filegen`, `ntp_disable` and `ntp_enable`.
 `journalctl -u ntpsec` shows the ones the daemon rejects or ignores.
@@ -69,7 +70,10 @@ Earlier versions of this role installed `ntp`. That package is gone from Debian 
 - `ntp_pkg_version` has to be a version of `ntpsec`.
 - `ntp_driftfile` is `/var/lib/ntpsec/ntp.drift` by default.
 - `ntp_restrict` has no `notrap` and `nopeer` in its defaults, because NTPsec ignores them.
-- `ntp_statsdir` is created by the role when it is missing.
+- `ntp_statsdir` is created by the role when it is missing. An existing folder keeps its owner, so
+  `ntpsec` may not be able to write to the one of the old package, `/var/log/ntpstats/`.
+- Paths you set yourself in `ntp_driftfile`, `ntp_statsdir`, `ntp_keys` and `ntp_includefile`, like
+  `/etc/ntp.keys`, have to move to the paths listed under Role Variables.
 - NTPsec does not support `ntp_crypto`, `ntp_requestkey`, `ntp_broadcast`, `ntp_broadcastclient`,
   `ntp_multicastclient` and `ntp_manycastserver`. The role stops when one of them is set.
 

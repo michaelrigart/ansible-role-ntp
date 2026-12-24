@@ -137,8 +137,9 @@ container.
 ## Risks
 
 - **A host that used the old role.** Its `/etc/ntp.conf` stays behind unused; the README says so.
-- **AppArmor blocks a custom path.** Only the Ubuntu CI job can show this for the defaults and the
-  statistics folder; other paths are documented, not checked.
+- **AppArmor blocks a path.** Only the Ubuntu CI job can show this, for the config and the statistics
+  folder. The daemon first writes the drift file after an hour, so the test only checks that its
+  folder is writable. Other paths are documented, not checked.
 
 ## Decisions made without you
 
