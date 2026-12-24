@@ -59,7 +59,7 @@ family is left. In order, with today's tags kept:
 |---|---|
 | Fail if a removed setting is set, naming it | `always` |
 | Install `ntpsec`, or `ntpsec=<ntp_pkg_version>` | `package` |
-| Create `ntp_statsdir`, owned by `ntpsec`, when it is set | `configuration` |
+| Create `ntp_statsdir`, owned by `ntpsec`, when it is set and missing | `configuration` |
 | Write `/etc/ntpsec/ntp.conf` (root, 0644), notify the restart | `configuration` |
 | Set the state and boot setting of the `ntpsec` service | `service` |
 
@@ -74,11 +74,17 @@ Installing `ntpsec` makes apt remove `chrony` or `systemd-timesyncd`, which conf
 | `ntp_pkg_version` | must be an `ntpsec` version | other package |
 | `ntp_driftfile` | default `/var/lib/ntpsec/ntp.drift` | directory and AppArmor |
 | `ntp_restrict` | defaults lose `notrap` and `nopeer` | NTPsec ignores them and logs it |
-| `ntp_statsdir` | the role now creates it | the package no longer does |
+| `ntp_statsdir` | the role creates it when it is missing | the package no longer does |
 | `ntp_crypto`, `ntp_broadcast`, `ntp_broadcastclient`, `ntp_multicastclient`, `ntp_manycastserver` | removed; the role fails if set | syntax errors in NTPsec |
 | `ntp_requestkey` | removed; the role fails if set | does nothing in NTPsec |
 
-A removed variable that is empty or false counts as not set, because that was its default.
+A removed variable that is empty or false counts as not set, because that was its default. An
+existing `ntp_statsdir` keeps its owner and mode, so a shared folder such as `/var/log` is never
+handed to the daemon.
+
+The lines a user puts in `ntp_restrict`, `ntp_filegen`, `ntp_disable` and `ntp_enable` are passed on
+unchecked, as today. An old `notrap` or `nopeer` in them is harmless: NTPsec ignores it, because the
+feature it blocked is gone. The README points to the daemon's log for lines NTPsec rejects.
 
 **README.** The variable list matches the role (it lacks `ntp_pools` today), the supported systems
 are named, and a short upgrade section lists the changes above. It also names the paths the AppArmor
@@ -96,14 +102,22 @@ checkout. One script applies the test playbook to the machine it runs on and fai
 1. the first run succeeds and the second reports `changed=0`, both without a deprecation warning;
 2. the service is active, and `ntpq` lists a server that only the test playbook names, which proves
    that the daemon reads the role's file;
-3. the daemon's log has no config error, no ignored option and no missing statistics directory;
-4. a run with `ntp_broadcast` set fails with the role's message.
+3. the daemon's log since the role's restart has no config error, no ignored option and no missing
+   statistics directory;
+4. `/var/log/ntpsec/`, which the test playbook sets as `ntp_statsdir` and which is absent before
+   the run, belongs to `ntpsec` and receives a statistics file. The playbook adds protocol events
+   to the statistics, which are written without any network;
+5. a run with `ntp_broadcast` set fails with the role's message.
 
-The test playbook sets `disable ntp`, so the daemon never moves the clock of the machine under test.
+The test playbook sets `disable ntp`, so the daemon under test leaves the clock alone: a local
+container shares the clock of the machine it runs on. For the few seconds between installation and
+the role's restart the packaged config is active and may set the clock to the correct time.
 
-The workflow runs on `pull_request` with read-only permissions, in two jobs: syntax-check plus lint,
-and the script on Ubuntu 24.04 (the runner itself, which has AppArmor) and Debian 13 (a systemd
-container). Before the PR, the script also runs locally in a container of each system.
+The workflow runs on `pull_request` with read-only permissions, in two jobs. The first runs
+syntax-check and lint, and fails on a deprecation warning from either, even when the command itself
+succeeds. The second runs the script on Ubuntu 24.04 (the runner itself, which has AppArmor) and on
+Debian 13 (a systemd container). Before the PR, the script also runs locally in a container of each
+system.
 
 ## Rejected
 
