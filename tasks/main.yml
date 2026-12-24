@@ -1,16 +1,59 @@
 ---
-- name: Include OS-specific variables.
-  include_vars: "{{ ansible_os_family }}.yml"
+- name: Refuse settings that NTPsec removed
+  ansible.builtin.assert:
+    that: not lookup('ansible.builtin.vars', item, default='')
+    fail_msg: 'NTPsec does not support {{ item }}. Remove it from your variables.'
+    quiet: true
+  loop:
+    - ntp_crypto
+    - ntp_requestkey
+    - ntp_broadcast
+    - ntp_broadcastclient
+    - ntp_multicastclient
+    - ntp_manycastserver
+  tags: always
 
-- include: package.yml
+- name: Install NTPsec
+  ansible.builtin.apt:
+    name: "ntpsec{{ '=' ~ ntp_pkg_version if ntp_pkg_version else '' }}"
+    state: "{{ 'present' if ntp_pkg_version else ntp_pkg_state }}"
+    update_cache: true
+    cache_valid_time: 3600
   tags: package
 
-- name: configure ntp file
-  template:
+- name: Look for the statistics folder
+  ansible.builtin.stat:
+    path: '{{ ntp_statsdir }}'
+    follow: true
+  register: ntp_statsdir_stat
+  when: ntp_statsdir is truthy
+  tags: configuration
+
+- name: Create the statistics folder
+  ansible.builtin.file:
+    path: '{{ ntp_statsdir }}'
+    state: directory
+    owner: ntpsec
+    group: ntpsec
+    mode: '0755'
+  when:
+    - ntp_statsdir is truthy
+    - not (ntp_statsdir_stat.stat.isdir | default(false))
+  tags: configuration
+
+- name: Configure NTPsec
+  ansible.builtin.template:
     src: ntp.j2
-    dest: /etc/ntp.conf
+    dest: /etc/ntpsec/ntp.conf
+    owner: root
+    group: root
+    mode: '0644'
   notify: restart_ntp
   tags: configuration
 
-- include: service.yml
+- name: Manage the NTPsec service
+  ansible.builtin.service:
+    name: ntpsec
+    state: '{{ ntp_service_state }}'
+    enabled: '{{ ntp_service_enabled }}'
   tags: service
