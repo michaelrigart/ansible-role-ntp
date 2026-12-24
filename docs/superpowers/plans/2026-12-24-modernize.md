@@ -84,9 +84,9 @@ each time. Checks, in this order:
 4. `/var/log/ntpsec` belongs to `ntpsec:ntpsec`, and a non-empty file appears in it within 60 s.
 5. A run with `ntp_broadcast=192.0.2.255` and `--tags service` fails, and its output contains
    `NTPsec does not support ntp_broadcast`.
-6. A run with `--tags configuration` and `ntp_statsdir` set to a fresh `0750` root-owned folder
-   succeeds, `/etc/ntpsec/ntp.conf` then names that folder, and its owner, group and mode are as
-   they were.
+6. With `--tags configuration`: a run with `ntp_statsdir` set to a missing folder creates it for
+   `ntpsec:ntpsec`; a run with it set to a fresh `0750` root-owned folder leaves owner, group and
+   mode as they were, and `/etc/ntpsec/ntp.conf` then names that folder.
 7. With `--tags package`: a run with `ntp_pkg_version` set to the version `dpkg-query` reports
    succeeds with `changed=0`; a run with `ntp_pkg_version=0.0` fails and its output names
    `ntpsec=0.0`.
@@ -140,6 +140,7 @@ earlier runs hide nothing. The script must fail at the named check, with that ch
 | `notrap` back in a default restriction | 3 |
 | both folder tasks removed | 3 |
 | the folder always given to `ntpsec` | 6 |
+| the tag removed from both folder tasks | 6 |
 | the assert removed | 5 |
 | `ntp_pkg_version` ignored | 7 |
 | the `service` tag removed | 8 |
