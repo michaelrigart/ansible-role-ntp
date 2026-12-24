@@ -1,0 +1,65 @@
+---
+name: CI
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  ANSIBLE_CORE_VERSION: 2.21.3
+  ANSIBLE_LINT_VERSION: 26.11.1
+
+jobs:
+  static:
+    name: Syntax and lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Ansible and ansible-lint
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install "ansible-core==$ANSIBLE_CORE_VERSION" "ansible-lint==$ANSIBLE_LINT_VERSION"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - name: Check the syntax
+        run: ansible-playbook -i tests/inventory tests/test.yml --syntax-check 2>&1 | tee -a "$RUNNER_TEMP/static.log"
+      - name: Lint
+        run: ansible-lint --strict --profile production 2>&1 | tee -a "$RUNNER_TEMP/static.log"
+      - name: Refuse deprecation warnings
+        run: |
+          if grep 'DEPRECATION WARNING' "$RUNNER_TEMP/static.log"; then
+            exit 1
+          fi
+
+  converge:
+    name: Apply on ${{ matrix.system }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        system:
+          - ubuntu-24.04
+          - debian-13
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Apply on the runner
+        if: matrix.system == 'ubuntu-24.04'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install "ansible-core==$ANSIBLE_CORE_VERSION"
+          sudo env "PATH=$RUNNER_TEMP/venv/bin:$PATH" tests/converge.sh
+      - name: Apply in a container
+        if: matrix.system == 'debian-13'
+        run: |
+          docker build -t ntp-test tests
+          docker run -d --name ntp-test --privileged --tmpfs /run --tmpfs /run/lock -v "$PWD:/role:ro" ntp-test
+          docker exec ntp-test /role/tests/converge.sh
