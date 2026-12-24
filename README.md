@@ -10,6 +10,9 @@ Requirements
 - Ubuntu 24.04 or Debian 13
 - ansible-core 2.21
 
+Installing `ntpsec` removes `chrony` and `systemd-timesyncd`, because only one time service can be
+installed at a time.
+
 Role Variables
 --------------
 
