@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+log=$(mktemp)
+stats=/var/log/ntpsec
+
+fail() {
+  echo "FAIL: $1" >&2
+  exit 1
+}
+
+play() {
+  ansible-playbook -i tests/inventory tests/test.yml "$@" 2>&1 | tee "$log"
+}
+
+wait_for() {
+  local deadline=$((SECONDS + 60))
+  until "$@" >/dev/null 2>&1; do
+    ((SECONDS < deadline)) || return 1
+    sleep 1
+  done
+}
+
+stats_written() {
+  [[ -n $(find "$stats" -type f -size +0) ]]
+}
+
+unchanged() {
+  grep -Eq 'changed=0 .*failed=0' "$log"
+}
+
+ansible-playbook --version
+wait_for systemctl list-units || fail "systemd does not answer"
+
+[[ ! -e $stats ]] || fail "$stats exists before the first run"
+for run in first second; do
+  play || fail "the $run run failed"
+  ! grep -q 'DEPRECATION WARNING' "$log" || fail "the $run run uses deprecated syntax"
+done
+unchanged || fail "the second run changed something"
+
+systemctl is-active ntpsec || fail "ntpsec is not running"
+ntpq -pn | tee "$log"
+grep -q '192\.0\.2\.1 ' "$log" || fail "ntpd does not use the server from the test playbook"
+
+journalctl --no-pager -o cat "_SYSTEMD_INVOCATION_ID=$(systemctl show -P InvocationID ntpsec)" | tee "$log"
+grep -q 'parsing file: /etc/ntpsec/ntp.conf' "$log" || fail "the log does not name the config file"
+! grep -E "syntax error|ignored|no-op|[Cc]ouldn.t open|failed to open|statistics directory" "$log" ||
+  fail "ntpd complains about its config"
+
+[[ $(stat -c %U:%G "$stats") == ntpsec:ntpsec ]] || fail "$stats does not belong to ntpsec"
+wait_for stats_written || fail "ntpd writes no statistics"
+
+! play --tags service -e ntp_broadcast=192.0.2.255 || fail "a removed setting is accepted"
+grep -q 'NTPsec does not support ntp_broadcast' "$log" || fail "the removed setting is not named"
+
+existing=$(mktemp -d)
+play --tags configuration -e "ntp_statsdir=$existing/new/" || fail "the run with a new folder failed"
+[[ $(stat -c %U:%G "$existing/new") == ntpsec:ntpsec ]] || fail "the new folder is not ntpsec's"
+chmod 0750 "$existing"
+before=$(stat -c %U:%G:%a "$existing")
+play --tags configuration -e "ntp_statsdir=$existing/" || fail "the run with an existing folder failed"
+grep -q "^statsdir $existing/" /etc/ntpsec/ntp.conf || fail "the config does not name $existing"
+[[ $(stat -c %U:%G:%a "$existing") == "$before" ]] || fail "the existing folder changed owner or mode"
+
+play --tags package -e "ntp_pkg_version=$(dpkg-query -W -f '${Version}' ntpsec)" ||
+  fail "the installed version is refused"
+unchanged || fail "asking for the installed version changed something"
+! play --tags package -e ntp_pkg_version=0.0 || fail "ntp_pkg_version is not used"
+grep -q 'ntpsec=0.0' "$log" || fail "the refused version is not named"
+
+systemctl stop ntpsec
+play --tags service || fail "the run with one tag failed"
+systemctl is-active ntpsec || fail "the service tag does not start ntpsec"
+
+echo "All checks passed"

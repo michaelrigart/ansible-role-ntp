@@ -1,3 +1,14 @@
-- hosts: all
+---
+- name: Test the role
+  hosts: all
+  become: true
+  vars:
+    ntp_servers:
+      - '192.0.2.1 iburst'
+    ntp_statsdir: /var/log/ntpsec/
+    ntp_statistics: 'loopstats peerstats clockstats protostats'
+    ntp_disable:
+      - ntp
+    ntp_crypto: false
   roles:
-    - { role: ../../ansible-role-ntp, become: true }
+    - role: ntp
