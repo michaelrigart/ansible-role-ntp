@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** In progress
+**Status:** Implemented in https://github.com/michaelrigart/ansible-role-ntp/pull/2
 
 **Goal:** The role installs and configures NTPsec on Ubuntu 24.04 and Debian 13 with ansible-core
 2.21, and every PR proves it.
@@ -50,7 +50,7 @@ machine from `debian:13`; the workflow runs the script on the Ubuntu runner and 
   means every check passed, otherwise it prints `FAIL: <reason>`. `tests/Dockerfile` boots
   systemd and has `ansible-playbook` on `PATH`.
 
-- [ ] **Step 1: Write the test playbook and inventory**
+- [x] **Step 1: Write the test playbook and inventory**
 
 `tests/inventory` is `localhost ansible_connection=local`. `tests/test.yml` applies role `ntp` to
 `all` with `become: true` and these vars:
@@ -63,13 +63,13 @@ ntp_disable: [ntp]
 ntp_crypto: false
 ```
 
-- [ ] **Step 2: Write `tests/Dockerfile`**
+- [x] **Step 2: Write `tests/Dockerfile`**
 
 From `debian:13`: install `systemd-sysv systemd-timesyncd python3-venv python3-apt sudo` without
 recommended packages, create `/venv` with `ansible-core==2.21.3`, put `/venv/bin` first on `PATH`,
 command `/sbin/init`.
 
-- [ ] **Step 3: Write `tests/converge.sh`**
+- [x] **Step 3: Write `tests/converge.sh`**
 
 It works from the repository root, prints `ansible-playbook --version`, waits at most 60 s for
 systemd to answer, and keeps each playbook run's output for the checks. It needs a fresh machine
@@ -92,7 +92,7 @@ each time. Checks, in this order:
    `ntpsec=0.0`.
 8. After `systemctl stop ntpsec`, a run with `--tags service` succeeds and the service is active.
 
-- [ ] **Step 4: See it fail on the old role**
+- [x] **Step 4: See it fail on the old role**
 
 Build and start the machine, each command on its own:
 
@@ -106,7 +106,7 @@ Expected: FAIL at the first run, `The 'ansible.builtin.include' action plugin ha
 
 Ubuntu 24.04 is tested by the workflow on the runner (the spec's decision 1).
 
-- [ ] **Step 5: Write the role**
+- [x] **Step 5: Write the role**
 
 `tasks/main.yml`, in this order:
 
@@ -123,13 +123,13 @@ Handler `Restart ntp` restarts `ntpsec` and listens to `restart_ntp`. `defaults/
 the spec's table says, and `ntp_service_enabled` becomes `true`. The template loses the blocks of
 the six removed variables and nothing else. `meta/main.yml` changes as the spec says.
 
-- [ ] **Step 6: See it pass**
+- [x] **Step 6: See it pass**
 
 Recreate the container and run the script again. Expected: exit 0.
 Then `ansible-playbook -i tests/inventory tests/test.yml --syntax-check` and
 `ansible-lint --strict --profile production`: both exit 0, no `DEPRECATION WARNING`.
 
-- [ ] **Step 7: Revert checks**
+- [x] **Step 7: Revert checks**
 
 Each in a copy of the checkout in the scratch folder and in its own fresh `debian:13` container, so
 earlier runs hide nothing. The script must fail at the named check, with that check's reason:
@@ -145,7 +145,7 @@ earlier runs hide nothing. The script must fail at the named check, with that ch
 | `ntp_pkg_version` ignored | 7 |
 | the `service` tag removed | 8 |
 
-- [ ] **Step 8: Commit** `Move the role to NTPsec and current Ansible`
+- [x] **Step 8: Commit** `Move the role to NTPsec and current Ansible`
 
 ### Task 2: The workflow
 
@@ -153,7 +153,7 @@ earlier runs hide nothing. The script must fail at the named check, with that ch
 
 **Files:** Create `.github/workflows/ci.yml`
 
-- [ ] **Step 1: Write the workflow**
+- [x] **Step 1: Write the workflow**
 
 On `pull_request`, `permissions: contents: read`, `runs-on: ubuntu-24.04`, `shell: bash` (which
 turns on `pipefail`), checkout pinned to `3d3c42e5aac5ba805825da76410c181273ba90b1` (v7.0.1) with
@@ -165,13 +165,13 @@ versions.
 | `static` | syntax-check, then `ansible-lint --strict --profile production`; fails if either output contains `DEPRECATION WARNING` |
 | `converge` | matrix: `ubuntu-24.04` runs `sudo env "PATH=$PATH" tests/converge.sh` on the runner, with the virtual environment first on `PATH`, because sudo resets it; `debian-13` runs the three Docker commands of Task 1. Not fail-fast |
 
-- [ ] **Step 2: Check it before pushing**
+- [x] **Step 2: Check it before pushing**
 
 `docker run --rm -v <checkout>:/repo:ro -w /repo rhysd/actionlint` is a new dependency, so it is not
 used: parse the file with Python's YAML reader, and run each `run:` block of `static` locally.
 Prove the warning check by feeding it a line with `[DEPRECATION WARNING]` and seeing it fail.
 
-- [ ] **Step 3: Commit** `Check the role on every pull request`
+- [x] **Step 3: Commit** `Check the role on every pull request`
 
 ### Task 3: README and records
 
@@ -179,19 +179,19 @@ Prove the warning check by feeding it a line with `[DEPRECATION WARNING]` and se
 
 **Files:** Modify `README.md`
 
-- [ ] **Step 1: Update the README**
+- [x] **Step 1: Update the README**
 
 Supported systems and Ansible version; the variable list equal to `defaults/main.yml`, `ntp_pools`
 included; the AppArmor paths; an "Upgrading from the ntpd version" section with every row of the
 spec's change table, the dropped systems, the names that changed, the leftover `/etc/ntp.conf`, and
 where to read what NTPsec rejects (`journalctl -u ntpsec`).
 
-- [ ] **Step 2: Check the list against the defaults**
+- [x] **Step 2: Check the list against the defaults**
 
 Compare the `ntp_*` names in the README's variable block with the keys of `defaults/main.yml`.
 Expected: the same set.
 
-- [ ] **Step 3: Commit** `Document the NTPsec role and how to upgrade`
+- [x] **Step 3: Commit** `Document the NTPsec role and how to upgrade`
 
 After the reviews, the last commit sets both records to `Implemented` with the PR's link. The first
 CI run on the PR is the only check of AppArmor and of the runner; a failure there is fixed in this
