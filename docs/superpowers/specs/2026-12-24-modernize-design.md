@@ -1,7 +1,7 @@
 # ntp role on current Ansible, Ubuntu 24.04 and Debian 13
 
 **Status:** In progress
-**Sign-off:** pending
+**Sign-off:** Michael, 2026-12-24: "I follow your recommendations"
 **Size:** about 230 lines of non-test code (added plus deleted): the role's YAML files, the
 template and a new workflow. Rests on a throwaway draft of the role that ran on both systems.
 
