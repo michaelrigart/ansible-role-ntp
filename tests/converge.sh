@@ -45,6 +45,7 @@ for run in first second; do
 done
 unchanged || fail "the second run changed something"
 
+grep -qx 'disable ntp' /etc/ntpsec/ntp.conf || fail "the daemon may move the clock"
 systemctl is-active ntpsec || fail "ntpsec is not running"
 wait_for uses_test_server || fail "ntpd does not use the server from the test playbook: $(<"$log")"
 
@@ -55,6 +56,7 @@ grep -q 'parsing file: /etc/ntpsec/ntp.conf' "$log" || fail "the log does not na
 
 drift=$(sed -n 's/^driftfile //p' /etc/ntpsec/ntp.conf)
 runuser -u ntpsec -- test -w "$(dirname "$drift")" || fail "ntpsec cannot write $drift"
+grep -q "^ *$drift rw,$" /etc/apparmor.d/usr.sbin.ntpd || fail "AppArmor does not allow $drift"
 
 [[ $(stat -c %U:%G "$stats") == ntpsec:ntpsec ]] || fail "$stats does not belong to ntpsec"
 wait_for stats_written || fail "ntpd writes no statistics"
@@ -67,9 +69,14 @@ play --tags configuration -e "ntp_statsdir=$existing/new/" || fail "the run with
 [[ $(stat -c %U:%G "$existing/new") == ntpsec:ntpsec ]] || fail "the new folder is not ntpsec's"
 chmod 0750 "$existing"
 before=$(stat -c %U:%G:%a "$existing")
-play --tags configuration -e "ntp_statsdir=$existing/" || fail "the run with an existing folder failed"
-grep -qx "statsdir $existing/" /etc/ntpsec/ntp.conf || fail "the config does not name $existing"
-[[ $(stat -c %U:%G:%a "$existing") == "$before" ]] || fail "the existing folder changed owner or mode"
+ln -s "$existing" "$existing-link"
+for folder in "$existing/" "$existing-link"; do
+  play --tags configuration -e "ntp_statsdir=$folder" || fail "the run with the existing $folder failed"
+  grep -qx "statsdir $folder" /etc/ntpsec/ntp.conf || fail "the config does not name $folder"
+  [[ $(stat -c %U:%G:%a "$existing") == "$before" ]] || fail "$folder changed owner or mode"
+done
+touch "$existing-file"
+! play --tags configuration -e "ntp_statsdir=$existing-file" || fail "a file is accepted as statistics folder"
 
 play --tags package -e "ntp_pkg_version=$(dpkg-query -W -f '${Version}' ntpsec)" ||
   fail "the installed version is refused"

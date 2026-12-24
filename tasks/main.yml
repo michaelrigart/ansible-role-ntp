@@ -24,6 +24,7 @@
 - name: Look for the statistics folder
   ansible.builtin.stat:
     path: '{{ ntp_statsdir }}'
+    follow: true
   register: ntp_statsdir_stat
   when: ntp_statsdir is truthy
   tags: configuration
@@ -37,7 +38,7 @@
     mode: '0755'
   when:
     - ntp_statsdir is truthy
-    - not ntp_statsdir_stat.stat.exists
+    - not (ntp_statsdir_stat.stat.isdir | default(false))
   tags: configuration
 
 - name: Configure NTPsec
