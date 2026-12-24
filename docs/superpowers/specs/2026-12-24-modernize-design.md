@@ -107,7 +107,8 @@ checkout. One script applies the test playbook to the machine it runs on and fai
 4. `/var/log/ntpsec/`, which the test playbook sets as `ntp_statsdir` and which is absent before
    the run, belongs to `ntpsec` and receives a statistics file. The playbook adds protocol events
    to the statistics, which are written without any network;
-5. a run with `ntp_broadcast` set fails with the role's message.
+5. a run with `ntp_broadcast` set fails with the role's message;
+6. a run with `ntp_statsdir` set to an existing folder leaves that folder's owner and mode alone.
 
 The test playbook sets `disable ntp`, so the daemon under test leaves the clock alone: a local
 container shares the clock of the machine it runs on. For the few seconds between installation and
