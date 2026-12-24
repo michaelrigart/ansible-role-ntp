@@ -53,6 +53,9 @@ grep -q 'parsing file: /etc/ntpsec/ntp.conf' "$log" || fail "the log does not na
 ! grep -E "syntax error|ignored|no-op|[Cc]ouldn.t open|failed to open|statistics directory" "$log" ||
   fail "ntpd complains about its config"
 
+drift=$(sed -n 's/^driftfile //p' /etc/ntpsec/ntp.conf)
+runuser -u ntpsec -- test -w "$(dirname "$drift")" || fail "ntpsec cannot write $drift"
+
 [[ $(stat -c %U:%G "$stats") == ntpsec:ntpsec ]] || fail "$stats does not belong to ntpsec"
 wait_for stats_written || fail "ntpd writes no statistics"
 
