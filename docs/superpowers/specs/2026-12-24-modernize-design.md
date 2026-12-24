@@ -117,8 +117,8 @@ the role's restart the packaged config is active and may set the clock to the co
 The workflow runs on `pull_request` with read-only permissions, in two jobs. The first runs
 syntax-check and lint, and fails on a deprecation warning from either, even when the command itself
 succeeds. The second runs the script on Ubuntu 24.04 (the runner itself, which has AppArmor) and on
-Debian 13 (a systemd container). Before the PR, the script also runs locally in a container of each
-system.
+Debian 13 (a systemd container). Before the PR, the script also runs locally in a Debian 13
+container.
 
 ## Rejected
 
@@ -139,3 +139,14 @@ system.
 - **A host that used the old role.** Its `/etc/ntp.conf` stays behind unused; the README says so.
 - **AppArmor blocks a custom path.** Only the Ubuntu CI job can show this for the defaults and the
   statistics folder; other paths are documented, not checked.
+
+## Decisions made without you
+
+1. **Ubuntu is tested on the GitHub runner only, not also in a local container.** The signed text
+   asked for a local container of each system, but the mandate's dependencies name only the
+   `debian:13` image.
+   - Options: use `ubuntu:24.04` anyway, or leave the local Ubuntu run out.
+   - Taken: leave it out, because a decision never widens the mandate. The runner is the stronger
+     test, a real Ubuntu 24.04 with AppArmor. The cost is that an Ubuntu-only fault shows after the
+     PR opens, not before; it is then fixed in the same run.
+   - To reverse: allow the image and run the three Docker commands of the plan with it.

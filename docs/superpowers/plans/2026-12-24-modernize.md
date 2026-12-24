@@ -75,7 +75,7 @@ It works from the repository root, prints `ansible-playbook --version`, waits at
 systemd to answer, and keeps each playbook run's output for the checks. It needs a fresh machine
 each time. Checks, in this order:
 
-1. `/var/log/ntpsec` does not exist; the first run succeeds; the second has `changed=0`; neither
+1. `/var/log/ntpsec` does not exist; two runs each exit 0; the second reports `changed=0`; neither
    output contains `DEPRECATION WARNING`.
 2. `systemctl is-active ntpsec` succeeds and `ntpq -pn` lists `192.0.2.1`.
 3. The journal of the service's current start (`_SYSTEMD_INVOCATION_ID`) contains
@@ -94,18 +94,17 @@ each time. Checks, in this order:
 
 - [ ] **Step 4: See it fail on the old role**
 
-Build and start both machines, each command on its own, for `debian:13` and `ubuntu:24.04`:
+Build and start the machine, each command on its own:
 
 ```
-docker build -t ntp-test:<name> --build-arg IMAGE=<image> tests
-docker run -d --rm --name ntp-test-<name> --privileged --tmpfs /run --tmpfs /run/lock -v <checkout>:/role:ro ntp-test:<name>
-docker exec ntp-test-<name> /role/tests/converge.sh
+docker build -t ntp-test --build-arg IMAGE=debian:13 tests
+docker run -d --rm --name ntp-test --privileged --tmpfs /run --tmpfs /run/lock -v <checkout>:/role:ro ntp-test
+docker exec ntp-test /role/tests/converge.sh
 ```
 
 Expected: FAIL at the first run, `The 'ansible.builtin.include' action plugin has been removed`.
 
-The Ubuntu image is for this local run only, which the signed spec asks for ("a container of each
-system"). Nothing committed names it: the workflow uses `debian:13` and the runner.
+Ubuntu 24.04 is tested by the workflow on the runner (the spec's decision 1).
 
 - [ ] **Step 5: Write the role**
 
@@ -124,9 +123,9 @@ Handler `Restart ntp` restarts `ntpsec` and listens to `restart_ntp`. `defaults/
 the spec's table says, and `ntp_service_enabled` becomes `true`. The template loses the blocks of
 the six removed variables and nothing else. `meta/main.yml` changes as the spec says.
 
-- [ ] **Step 6: See it pass on both machines**
+- [ ] **Step 6: See it pass**
 
-Recreate the containers and run the script again. Expected: exit 0 on both.
+Recreate the container and run the script again. Expected: exit 0.
 Then `ansible-playbook -i tests/inventory tests/test.yml --syntax-check` and
 `ansible-lint --strict --profile production`: both exit 0, no `DEPRECATION WARNING`.
 
