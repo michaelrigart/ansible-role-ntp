@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "FAIL: $BASH_COMMAND" >&2' ERR
 cd "$(dirname "$0")/.."
 
 log=$(mktemp)
@@ -22,6 +23,10 @@ wait_for() {
   done
 }
 
+uses_test_server() {
+  ntpq -pn >"$log" 2>&1 && grep -q '192\.0\.2\.1 ' "$log"
+}
+
 stats_written() {
   [[ -n $(find "$stats" -type f -size +0) ]]
 }
@@ -41,8 +46,7 @@ done
 unchanged || fail "the second run changed something"
 
 systemctl is-active ntpsec || fail "ntpsec is not running"
-ntpq -pn | tee "$log"
-grep -q '192\.0\.2\.1 ' "$log" || fail "ntpd does not use the server from the test playbook"
+wait_for uses_test_server || fail "ntpd does not use the server from the test playbook: $(<"$log")"
 
 journalctl --no-pager -o cat "_SYSTEMD_INVOCATION_ID=$(systemctl show -P InvocationID ntpsec)" | tee "$log"
 grep -q 'parsing file: /etc/ntpsec/ntp.conf' "$log" || fail "the log does not name the config file"
@@ -61,7 +65,7 @@ play --tags configuration -e "ntp_statsdir=$existing/new/" || fail "the run with
 chmod 0750 "$existing"
 before=$(stat -c %U:%G:%a "$existing")
 play --tags configuration -e "ntp_statsdir=$existing/" || fail "the run with an existing folder failed"
-grep -q "^statsdir $existing/" /etc/ntpsec/ntp.conf || fail "the config does not name $existing"
+grep -qx "statsdir $existing/" /etc/ntpsec/ntp.conf || fail "the config does not name $existing"
 [[ $(stat -c %U:%G:%a "$existing") == "$before" ]] || fail "the existing folder changed owner or mode"
 
 play --tags package -e "ntp_pkg_version=$(dpkg-query -W -f '${Version}' ntpsec)" ||
