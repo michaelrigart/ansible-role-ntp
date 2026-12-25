@@ -1,0 +1,131 @@
+# Standard CI for the ntp role
+
+> **For agentic workers:** the line's own session does these tasks in order (superpowers:executing-plans);
+> they are small and build on each other. Steps use checkboxes for tracking.
+
+**Goal:** the ntp role runs the standard CI on both systems without losing a check, and is ready to
+publish from a tag.
+
+**Architecture:** `ci.yml`, `tests/lint.sh` and `.ansible-lint` are copies of those in aliases.
+`tests/run.sh <image>` builds a systemd image from `tests/Dockerfile`, starts it and runs
+`tests/cases.sh` inside it. `cases.sh` is today's `converge.sh` plus one check.
+
+**Tech stack:** GitHub Actions, bash, Docker, ansible-core 2.21.7, ansible-lint 26.11.1.
+
+**Spec:** `docs/superpowers/specs/2026-12-25-standard-ci-design.md` in
+https://github.com/michaelrigart/ansible-role-aliases, step 6, signed in commit
+`609a894b6ab9e0be755699931f11b58093425dab`
+
+**Status:** In progress
+
+## Global constraints
+
+- `ci.yml`, `tests/lint.sh` and `.ansible-lint` equal `origin/feat/standard-ci` of aliases byte for byte,
+  or its `main` once merged.
+- `tests/requirements.txt`: `ansible-core==2.21.7`, `ansible-lint==26.11.1`, `cryptography==50.0.2`. Not
+  `ansible`: the role and its tests use only `ansible.builtin`.
+- Images `ubuntu:24.04` and `debian:13`.
+- `tasks`, `handlers`, `templates` and `defaults` do not change.
+- The tests never set the clock of the machine they run on.
+- No comments in the code. Nothing in this plan pushes a tag.
+
+## What is special here
+
+- **AppArmor.** Today's Ubuntu job runs on the runner itself, so ntpd runs inside the AppArmor profile of
+  its package. That is the only proof that the profile accepts the role's config and statistics folder
+  (`docs/superpowers/specs/2026-12-24-modernize-design.md`, Risks). A container does not load the profile
+  by itself: it lacks `apparmor_parser` and the kernel's `securityfs`. So the image gets the `apparmor`
+  package, and in GitHub Actions `cases.sh` mounts `securityfs` before the role installs ntpsec, and
+  then requires that ntpd is confined.
+- **Only in GitHub Actions,** because a loaded profile lives in the kernel of the machine that runs
+  Docker, and because Docker on a Mac has no AppArmor. There the check says that it was skipped.
+- **The time service that ntpsec replaces.** Today's Debian image has `systemd-timesyncd`, and the Ubuntu
+  runner brings its own. The README promises that ntpsec replaces `chrony` and `systemd-timesyncd`, so the
+  Ubuntu image gets `chrony` and the Debian image keeps `systemd-timesyncd`. Neither sets the clock in a
+  container: chrony runs with `-x` there, and timesyncd does not start.
+
+## Review focus
+
+1. AppArmor is off or the profile is not loaded in GitHub Actions: `cases.sh` fails (Task 2).
+2. A check fails inside the container: `run.sh` exits non-zero on the host (Task 2).
+3. `run.sh` fails halfway: its container is gone afterwards, so the next run starts (Task 2).
+4. No image given: usage and a non-zero exit (Task 2).
+5. A deprecation warning while the command itself succeeds: `lint.sh` fails (proven in aliases; the file
+   is the same).
+
+## Task 1: The shared lint files
+
+**Depends on:** nothing
+
+**Files:** create `tests/lint.sh`, `.ansible-lint`, `tests/requirements.txt`
+
+- [ ] **Step 1:** Copy the three files from aliases.
+- [ ] **Step 2:** `tests/lint.sh` exits 0 with `Profile 'production' was required, and it passed`. With a
+  task without a name in `tests/test.yml` it exits non-zero. Restore it.
+- [ ] **Step 3:** Commit: `Lint with the settings all roles share`
+
+## Task 2: One entry point, both systems in a container
+
+**Depends on:** Task 1 (`tests/requirements.txt`)
+
+**Files:** rename `tests/converge.sh` to `tests/cases.sh` with `git mv`; modify `tests/Dockerfile`; create
+`tests/run.sh`
+
+**Interfaces:** produces `tests/run.sh <image>`, run on the host, exit 0 only when every check passes in a
+fresh systemd container of that image. Without an image it prints `usage: tests/run.sh <image>` and fails.
+
+- [ ] **Step 1:** `tests/Dockerfile` takes the build arguments `IMAGE` and `TIME_SERVICE`. It installs
+  `apparmor python3-apt python3-venv sudo systemd-sysv` and the time service, and ansible-core in `/venv`
+  with `tests/requirements.txt` as the constraint, so the version is pinned in one place.
+- [ ] **Step 2:** `tests/run.sh` builds that image, with `chrony` for `ubuntu:*` and `systemd-timesyncd`
+  otherwise, starts it with today's options (`--privileged --tmpfs /run --tmpfs /run/lock`, the role
+  read-only at `/role`), runs `/role/tests/cases.sh` with `docker exec -e GITHUB_ACTIONS`, and removes the
+  container on every exit. Image and container are named `ntp-test-<image>`.
+- [ ] **Step 3:** In `tests/cases.sh`, when `GITHUB_ACTIONS` is set: before the first run, mount
+  `securityfs` at `/sys/kernel/security` and fail unless `aa-enabled` succeeds; once the service is
+  active, fail unless `/proc/<MainPID of ntpsec>/attr/current` is `/usr/sbin/ntpd (enforce)`. Otherwise
+  print that the AppArmor check is skipped. Every other line stays as it is.
+- [ ] **Step 4:** Run it for `ubuntu:24.04` and `debian:13`, one after the other: both end with
+  `All checks passed`, exit 0, and no `ntp-test` container is left.
+- [ ] **Step 5:** Show that it can fail, each time followed by a restore: expect `root:root` as the owner of
+  the statistics folder: `run.sh` exits non-zero with `does not belong to ntpsec`, and no container is
+  left. With `GITHUB_ACTIONS=true` on the Mac, where AppArmor is missing: non-zero. Without an argument:
+  usage, non-zero.
+- [ ] **Step 6:** Commit: `Test both systems in a container with systemd`
+
+## Task 3: The workflow and the Galaxy name
+
+**Depends on:** Tasks 1 and 2 (the workflow calls both scripts)
+
+**Files:** modify `.github/workflows/ci.yml`, `README.md`
+
+- [ ] **Step 1:** Copy `ci.yml` from aliases. `git hash-object` gives the same id for each of the three
+  shared files here and in aliases.
+- [ ] **Step 2:** `tests/lint.sh` passes. Commit: `Run the standard CI and publish from a version tag`
+- [ ] **Step 3:** Use `michaelrigart.ntp` in the README's example. `meta/main.yml` already has
+  `namespace: michaelrigart`. `MichaelRigart.` appears nowhere in `README.md`, `meta` or `tests`.
+- [ ] **Step 4:** Commit: `Use the michaelrigart namespace in the example`
+
+## Task 4: On GitHub
+
+**Depends on:** Tasks 1 to 3, the final review and Codex's approval
+
+- [ ] **Step 1:** Push the branch and open the PR, with the table below and a link to the spec. `lint`,
+  both `role` jobs and `ci` are green; `publish` is skipped. This is the first proof of systemd and
+  AppArmor in a container there. If ntpd cannot be confined in a container on the runner, the job is red
+  and the fix stays inside `tests/`.
+- [ ] **Step 2:** Give the PR its merge state with the hold until aliases `v1.0.0` is published and the
+  shared files still match.
+
+## Old and new
+
+| Today | Where it runs now |
+|---|---|
+| Syntax check of `tests/test.yml` | `tests/lint.sh`, every playbook in `tests/` |
+| `ansible-lint`, strict, profile `production` | the same, plus offline |
+| No deprecation warning in either | the same |
+| `converge.sh` on Ubuntu 24.04, on the runner itself | `tests/cases.sh` in a systemd container of `ubuntu:24.04` |
+| ntpd inside its AppArmor profile, on Ubuntu only and not asserted | asserted, on both systems, in GitHub Actions |
+| `converge.sh` on Debian 13, in a systemd container | `tests/cases.sh`, the same container |
+| ntpsec replaces the time service already there | Ubuntu: `chrony`; Debian: `systemd-timesyncd`, as today |
+| On pull requests | the same, and on pushes to `main` and version tags |
