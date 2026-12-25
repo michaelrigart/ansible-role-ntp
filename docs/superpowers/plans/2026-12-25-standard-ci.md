@@ -36,8 +36,11 @@ https://github.com/michaelrigart/ansible-role-aliases, step 6, signed in commit
   its package. That is the only proof that the profile accepts the role's config and statistics folder
   (`docs/superpowers/specs/2026-12-24-modernize-design.md`, Risks). A container does not load the profile
   by itself: it lacks `apparmor_parser` and the kernel's `securityfs`. So the image gets the `apparmor`
-  package, and in GitHub Actions `cases.sh` mounts `securityfs` before the role installs ntpsec, and
+  package, and on Ubuntu in GitHub Actions `cases.sh` mounts `securityfs` before the role installs ntpsec, and
   then requires that ntpd is confined.
+- **Only on Ubuntu,** as today. On the first run on GitHub ntpd was confined on Debian 13 too, but the
+  runner's Ubuntu kernel with Debian's profile denied it the socket to the log (`family="unix"`), so the
+  checks on its log failed. That is the mix of the two systems and not the role.
 - **Only in GitHub Actions,** because a loaded profile lives in the kernel of the machine that runs
   Docker, and because Docker on a Mac has no AppArmor. There the check says that it was skipped.
 - **No new dependency.** `apparmor` and `systemd-sysv` come from the distribution of the official image,
@@ -49,7 +52,8 @@ https://github.com/michaelrigart/ansible-role-aliases, step 6, signed in commit
 
 ## Review focus
 
-1. AppArmor is off or the profile is not loaded in GitHub Actions: `cases.sh` fails (Tasks 2 and 4).
+1. AppArmor is off or the profile is not loaded on Ubuntu in GitHub Actions: `cases.sh` fails (Tasks 2
+   and 4).
 2. A check fails inside the container: `run.sh` exits non-zero on the host, and `ci` is red (Task 4).
 3. `run.sh` fails halfway: its `EXIT` trap removes the container, so the next run starts (Task 2).
 4. No image given: usage and a non-zero exit (Task 2).
@@ -84,7 +88,7 @@ fresh systemd container of that image. Without an image it prints `usage: tests/
   `--tmpfs /run`, `--tmpfs /run/lock`, the role read-only at `/role`), runs `/role/tests/cases.sh` with
   `docker exec -e GITHUB_ACTIONS`, and removes the container on every exit. Image and container share
   one name: `ntp-test-` and the image with a `-` for its `:`, as in `ntp-test-ubuntu-24.04`.
-- [x] **Step 3:** In `tests/cases.sh`, when `GITHUB_ACTIONS` is set: before the first run, mount
+- [x] **Step 3:** In `tests/cases.sh`, on Ubuntu when `GITHUB_ACTIONS` is set: before the first run, mount
   `securityfs` at `/sys/kernel/security` and fail unless `aa-enabled` succeeds; once the service is
   active, fail unless `/proc/<MainPID of ntpsec>/attr/current` is `/usr/sbin/ntpd (enforce)`. Otherwise
   print that the AppArmor check is skipped. Every other line stays as it is.
@@ -114,9 +118,10 @@ fresh systemd container of that image. Without an image it prints `usage: tests/
   sentence that the role tests ran on GitHub only. `lint`, both `role` jobs and `ci` are green; `publish`
   is skipped. This is the first proof of systemd and AppArmor in a container there. If ntpd cannot be
   confined in a container on the runner, the job is red and the fix stays inside `tests/`.
-- [ ] **Step 2:** Push one commit in which `cases.sh` expects `/usr/sbin/ntpd (complain)`. Both `role` jobs
-  and `ci` must turn red. Then put the branch back on the reviewed head with `--force-with-lease`, and
-  wait for green.
+- [ ] **Step 2:** Push two commits, each with one assertion broken on purpose. Expecting
+  `/usr/sbin/ntpd (complain)` must turn the `ubuntu:24.04` job and `ci` red. Expecting `root:root` as the
+  owner of the statistics folder must turn both `role` jobs and `ci` red. Then put the branch back on the
+  reviewed head with `--force-with-lease`, and wait for green.
 - [ ] **Step 3:** Give the PR its merge state with the hold until aliases `v1.0.0` is published and the
   shared files still match. The hold ends when the `publish` job of that tag is green in aliases, or the
   one of `v1.0.1` if decision 2 of the spec applies, and the three shared files equal those on its `main`.
@@ -129,7 +134,7 @@ fresh systemd container of that image. Without an image it prints `usage: tests/
 | `ansible-lint`, strict, profile `production` | the same, plus offline |
 | No deprecation warning in either | the same |
 | `converge.sh` on Ubuntu 24.04, on the runner itself | `tests/cases.sh` in a systemd container of `ubuntu:24.04` |
-| ntpd inside its AppArmor profile, on Ubuntu only and not asserted | asserted, on both systems, in GitHub Actions |
+| ntpd inside its AppArmor profile, on Ubuntu only and not asserted | the same, now asserted, in GitHub Actions |
 | `converge.sh` on Debian 13, in a systemd container | `tests/cases.sh`, the same container |
 | ntpsec replaces the time service already there | `systemd-timesyncd` in both containers |
 | On pull requests | the same, and on pushes to `main` and version tags |
