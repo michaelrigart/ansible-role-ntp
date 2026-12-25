@@ -57,7 +57,7 @@ Example Playbook
 ```yaml
 - hosts: servers
   roles:
-     - { role: MichaelRigart.ntp, become: true }
+     - { role: michaelrigart.ntp, become: true }
 ```
 
 Upgrading from the ntp package
