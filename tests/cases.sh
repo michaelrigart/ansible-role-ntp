@@ -38,6 +38,11 @@ unchanged() {
 ansible-playbook --version
 wait_for systemctl list-units || fail "systemd does not answer"
 
+if [[ -n ${GITHUB_ACTIONS:-} ]]; then
+  mountpoint -q /sys/kernel/security || mount -t securityfs securityfs /sys/kernel/security
+  aa-enabled || fail "AppArmor is off"
+fi
+
 [[ ! -e $stats ]] || fail "$stats exists before the first run"
 for run in first second; do
   play || fail "the $run run failed"
@@ -48,6 +53,13 @@ unchanged || fail "the second run changed something"
 grep -qx 'disable ntp' /etc/ntpsec/ntp.conf || fail "the daemon may move the clock"
 systemctl is-active ntpsec || fail "ntpsec is not running"
 wait_for uses_test_server || fail "ntpd does not use the server from the test playbook: $(<"$log")"
+
+if [[ -n ${GITHUB_ACTIONS:-} ]]; then
+  profile=$(<"/proc/$(systemctl show -P MainPID ntpsec)/attr/current")
+  [[ $profile == '/usr/sbin/ntpd (enforce)' ]] || fail "AppArmor does not confine ntpd: $profile"
+else
+  echo "Skipped: AppArmor is only checked in GitHub Actions"
+fi
 
 journalctl --no-pager -o cat "_SYSTEMD_INVOCATION_ID=$(systemctl show -P InvocationID ntpsec)" | tee "$log"
 grep -q 'parsing file: /etc/ntpsec/ntp.conf' "$log" || fail "the log does not name the config file"
