@@ -16,7 +16,7 @@ publish from a tag.
 https://github.com/michaelrigart/ansible-role-aliases, step 6, signed in commit
 `609a894b6ab9e0be755699931f11b58093425dab`
 
-**Status:** In progress
+**Status:** Implemented by the pull request from `feat/standard-ci`; Task 4 runs on that pull request
 
 ## Global constraints
 
@@ -62,10 +62,10 @@ https://github.com/michaelrigart/ansible-role-aliases, step 6, signed in commit
 
 **Files:** create `tests/lint.sh`, `.ansible-lint`, `tests/requirements.txt`
 
-- [ ] **Step 1:** Copy the three files from aliases.
-- [ ] **Step 2:** `tests/lint.sh` exits 0 with `Profile 'production' was required, and it passed`. With a
+- [x] **Step 1:** Copy the three files from aliases.
+- [x] **Step 2:** `tests/lint.sh` exits 0 with `Profile 'production' was required, and it passed`. With a
   task without a name in `tests/test.yml` it exits non-zero. Restore it.
-- [ ] **Step 3:** Commit: `Lint with the settings all roles share`
+- [x] **Step 3:** Commit: `Lint with the settings all roles share`
 
 ## Task 2: One entry point, both systems in a container
 
@@ -77,21 +77,21 @@ https://github.com/michaelrigart/ansible-role-aliases, step 6, signed in commit
 **Interfaces:** produces `tests/run.sh <image>`, run on the host, exit 0 only when every check passes in a
 fresh systemd container of that image. Without an image it prints `usage: tests/run.sh <image>` and fails.
 
-- [ ] **Step 1:** `tests/Dockerfile` takes the build argument `IMAGE`. It installs today's packages
+- [x] **Step 1:** `tests/Dockerfile` takes the build argument `IMAGE`. It installs today's packages
   plus `apparmor`, and ansible-core in `/venv` with `tests/requirements.txt` as the constraint, so the
   version is pinned in one place.
-- [ ] **Step 2:** `tests/run.sh` builds that image, starts it with today's options (`--privileged`,
+- [x] **Step 2:** `tests/run.sh` builds that image, starts it with today's options (`--privileged`,
   `--tmpfs /run`, `--tmpfs /run/lock`, the role read-only at `/role`), runs `/role/tests/cases.sh` with
-  `docker exec -e GITHUB_ACTIONS`, and removes the container on every exit. Image and container share one name: `ntp-test-` and the image with a `-` for
-  its `:`, as in `ntp-test-ubuntu-24.04`.
-- [ ] **Step 3:** In `tests/cases.sh`, when `GITHUB_ACTIONS` is set: before the first run, mount
+  `docker exec -e GITHUB_ACTIONS`, and removes the container on every exit. Image and container share
+  one name: `ntp-test-` and the image with a `-` for its `:`, as in `ntp-test-ubuntu-24.04`.
+- [x] **Step 3:** In `tests/cases.sh`, when `GITHUB_ACTIONS` is set: before the first run, mount
   `securityfs` at `/sys/kernel/security` and fail unless `aa-enabled` succeeds; once the service is
   active, fail unless `/proc/<MainPID of ntpsec>/attr/current` is `/usr/sbin/ntpd (enforce)`. Otherwise
   print that the AppArmor check is skipped. Every other line stays as it is.
-- [ ] **Step 4:** Without a container: `bash -n` accepts both scripts, `tests/run.sh` without an argument
+- [x] **Step 4:** Without a container: `bash -n` accepts both scripts, `tests/run.sh` without an argument
   prints the usage and exits non-zero, and the diff between `converge.sh` on `origin/main` and `cases.sh`
   only adds lines.
-- [ ] **Step 5:** Commit: `Test both systems in a container with systemd`
+- [x] **Step 5:** Commit: `Test both systems in a container with systemd`
 
 ## Task 3: The workflow and the Galaxy name
 
@@ -99,12 +99,12 @@ fresh systemd container of that image. Without an image it prints `usage: tests/
 
 **Files:** modify `.github/workflows/ci.yml`, `README.md`
 
-- [ ] **Step 1:** Copy `ci.yml` from aliases. `git hash-object` gives the same id for each of the three
+- [x] **Step 1:** Copy `ci.yml` from aliases. `git hash-object` gives the same id for each of the three
   shared files here and in aliases.
-- [ ] **Step 2:** `tests/lint.sh` passes. Commit: `Run the standard CI and publish from a version tag`
-- [ ] **Step 3:** Use `michaelrigart.ntp` in the README's example. `meta/main.yml` already has
+- [x] **Step 2:** `tests/lint.sh` passes. Commit: `Run the standard CI and publish from a version tag`
+- [x] **Step 3:** Use `michaelrigart.ntp` in the README's example. `meta/main.yml` already has
   `namespace: michaelrigart`. `MichaelRigart.` appears nowhere in `README.md`, `meta` or `tests`.
-- [ ] **Step 4:** Commit: `Use the michaelrigart namespace in the example`
+- [x] **Step 4:** Commit: `Use the michaelrigart namespace in the example`
 
 ## Task 4: On GitHub
 
