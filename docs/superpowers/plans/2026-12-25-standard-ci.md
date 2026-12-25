@@ -80,9 +80,9 @@ fresh systemd container of that image. Without an image it prints `usage: tests/
 - [ ] **Step 1:** `tests/Dockerfile` takes the build argument `IMAGE`. It installs today's packages
   plus `apparmor`, and ansible-core in `/venv` with `tests/requirements.txt` as the constraint, so the
   version is pinned in one place.
-- [ ] **Step 2:** `tests/run.sh` builds that image, starts it with today's options (`--privileged --tmpfs /run --tmpfs /run/lock`, the role
-  read-only at `/role`), runs `/role/tests/cases.sh` with `docker exec -e GITHUB_ACTIONS`, and removes the
-  container on every exit. Image and container share one name: `ntp-test-` and the image with a `-` for
+- [ ] **Step 2:** `tests/run.sh` builds that image, starts it with today's options (`--privileged`,
+  `--tmpfs /run`, `--tmpfs /run/lock`, the role read-only at `/role`), runs `/role/tests/cases.sh` with
+  `docker exec -e GITHUB_ACTIONS`, and removes the container on every exit. Image and container share one name: `ntp-test-` and the image with a `-` for
   its `:`, as in `ntp-test-ubuntu-24.04`.
 - [ ] **Step 3:** In `tests/cases.sh`, when `GITHUB_ACTIONS` is set: before the first run, mount
   `securityfs` at `/sys/kernel/security` and fail unless `aa-enabled` succeeds; once the service is
@@ -118,7 +118,8 @@ fresh systemd container of that image. Without an image it prints `usage: tests/
   and `ci` must turn red. Then put the branch back on the reviewed head with `--force-with-lease`, and
   wait for green.
 - [ ] **Step 3:** Give the PR its merge state with the hold until aliases `v1.0.0` is published and the
-  shared files still match.
+  shared files still match. The hold ends when the `publish` job of that tag is green in aliases, or the
+  one of `v1.0.1` if decision 2 of the spec applies, and the three shared files equal those on its `main`.
 
 ## Old and new
 
