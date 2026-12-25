@@ -40,10 +40,12 @@ https://github.com/michaelrigart/ansible-role-aliases, step 6, signed in commit
   then requires that ntpd is confined.
 - **Only in GitHub Actions,** because a loaded profile lives in the kernel of the machine that runs
   Docker, and because Docker on a Mac has no AppArmor. There the check says that it was skipped.
-- **The time service that ntpsec replaces.** Today's Debian image has `systemd-timesyncd`, and the Ubuntu
-  runner brings its own. The README promises that ntpsec replaces `chrony` and `systemd-timesyncd`, so the
-  Ubuntu image gets `chrony` and the Debian image keeps `systemd-timesyncd`. Neither sets the clock in a
-  container: chrony runs with `-x` there, and timesyncd does not start.
+- **No new dependency.** `apparmor` and `systemd-sysv` come from the distribution of the official image,
+  as every system package in the test images does. Today's Ubuntu job uses the same two: the runner has
+  them installed.
+- **The time service that ntpsec replaces.** Both images have `systemd-timesyncd`, as today's Debian image
+  does. ntpsec replaces `chrony` through the same package conflict (`time-daemon`), so one is enough. It
+  does not start in a container, so it never sets the clock.
 
 ## Review focus
 
@@ -75,13 +77,13 @@ https://github.com/michaelrigart/ansible-role-aliases, step 6, signed in commit
 **Interfaces:** produces `tests/run.sh <image>`, run on the host, exit 0 only when every check passes in a
 fresh systemd container of that image. Without an image it prints `usage: tests/run.sh <image>` and fails.
 
-- [ ] **Step 1:** `tests/Dockerfile` takes the build arguments `IMAGE` and `TIME_SERVICE`. It installs
-  `apparmor python3-apt python3-venv sudo systemd-sysv` and the time service, and ansible-core in `/venv`
-  with `tests/requirements.txt` as the constraint, so the version is pinned in one place.
-- [ ] **Step 2:** `tests/run.sh` builds that image, with `chrony` for `ubuntu:*` and `systemd-timesyncd`
-  otherwise, starts it with today's options (`--privileged --tmpfs /run --tmpfs /run/lock`, the role
+- [ ] **Step 1:** `tests/Dockerfile` takes the build argument `IMAGE`. It installs today's packages
+  plus `apparmor`, and ansible-core in `/venv` with `tests/requirements.txt` as the constraint, so the
+  version is pinned in one place.
+- [ ] **Step 2:** `tests/run.sh` builds that image, starts it with today's options (`--privileged --tmpfs /run --tmpfs /run/lock`, the role
   read-only at `/role`), runs `/role/tests/cases.sh` with `docker exec -e GITHUB_ACTIONS`, and removes the
-  container on every exit. Image and container are named `ntp-test-<image>`.
+  container on every exit. Image and container share one name: `ntp-test-` and the image with a `-` for
+  its `:`, as in `ntp-test-ubuntu-24.04`.
 - [ ] **Step 3:** In `tests/cases.sh`, when `GITHUB_ACTIONS` is set: before the first run, mount
   `securityfs` at `/sys/kernel/security` and fail unless `aa-enabled` succeeds; once the service is
   active, fail unless `/proc/<MainPID of ntpsec>/attr/current` is `/usr/sbin/ntpd (enforce)`. Otherwise
@@ -128,5 +130,5 @@ fresh systemd container of that image. Without an image it prints `usage: tests/
 | `converge.sh` on Ubuntu 24.04, on the runner itself | `tests/cases.sh` in a systemd container of `ubuntu:24.04` |
 | ntpd inside its AppArmor profile, on Ubuntu only and not asserted | asserted, on both systems, in GitHub Actions |
 | `converge.sh` on Debian 13, in a systemd container | `tests/cases.sh`, the same container |
-| ntpsec replaces the time service already there | Ubuntu: `chrony`; Debian: `systemd-timesyncd`, as today |
+| ntpsec replaces the time service already there | `systemd-timesyncd` in both containers |
 | On pull requests | the same, and on pushes to `main` and version tags |
