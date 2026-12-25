@@ -26,7 +26,9 @@ https://github.com/michaelrigart/ansible-role-aliases, step 6, signed in commit
   `ansible`: the role and its tests use only `ansible.builtin`.
 - Images `ubuntu:24.04` and `debian:13`.
 - `tasks`, `handlers`, `templates` and `defaults` do not change.
-- The tests never set the clock of the machine they run on.
+- The role under test leaves the clock of the machine alone (`disable ntp`). Only the package's own config,
+  in use for the few seconds between the installation and the role's restart, may set it to the correct
+  time, as on the runner today.
 - The role tests run on GitHub only, on the pull request. Locally only checks without a container run.
 - No comments in the code. Nothing in this plan pushes a tag.
 
@@ -43,6 +45,10 @@ https://github.com/michaelrigart/ansible-role-aliases, step 6, signed in commit
   checks on its log failed. That is the mix of the two systems and not the role.
 - **Only in GitHub Actions,** because a loaded profile lives in the kernel of the machine that runs
   Docker, and because Docker on a Mac has no AppArmor. There the check says that it was skipped.
+- **The restart.** On the runner, installing ntpsec starts it with the package's own config, so today's
+  Ubuntu job passes only when the role restarts it. Docker's images hold `/usr/sbin/policy-rc.d`, which
+  stops a package from starting its service: ntpsec would first start after the role wrote its config, and
+  a role that forgets the restart would pass. So `tests/Dockerfile` removes that file.
 - **No new dependency.** `apparmor` and `systemd-sysv` come from the distribution of the official image,
   as every system package in the test images does. Today's Ubuntu job uses the same two: the runner has
   them installed.
@@ -83,7 +89,7 @@ fresh systemd container of that image. Without an image it prints `usage: tests/
 
 - [x] **Step 1:** `tests/Dockerfile` takes the build argument `IMAGE`. It installs today's packages
   plus `apparmor`, and ansible-core in `/venv` with `tests/requirements.txt` as the constraint, so the
-  version is pinned in one place.
+  version is pinned in one place. Last, it removes `/usr/sbin/policy-rc.d`.
 - [x] **Step 2:** `tests/run.sh` builds that image, starts it with today's options (`--privileged`,
   `--tmpfs /run`, `--tmpfs /run/lock`, the role read-only at `/role`), runs `/role/tests/cases.sh` with
   `docker exec -e GITHUB_ACTIONS`, and removes the container on every exit. Image and container share
@@ -118,9 +124,10 @@ fresh systemd container of that image. Without an image it prints `usage: tests/
   sentence that the role tests ran on GitHub only. `lint`, both `role` jobs and `ci` are green; `publish`
   is skipped. This is the first proof of systemd and AppArmor in a container there. If ntpd cannot be
   confined in a container on the runner, the job is red and the fix stays inside `tests/`.
-- [ ] **Step 2:** Push two commits, each with one assertion broken on purpose. Expecting
+- [ ] **Step 2:** Push three commits, each broken on purpose in one place. Expecting
   `/usr/sbin/ntpd (complain)` must turn the `ubuntu:24.04` job and `ci` red. Expecting `root:root` as the
-  owner of the statistics folder must turn both `role` jobs and `ci` red. Then put the branch back on the
+  owner of the statistics folder must turn both `role` jobs and `ci` red. Without `notify: restart_ntp` on
+  the config task both `role` jobs must fail on `uses_test_server`. Then put the branch back on the
   reviewed head with `--force-with-lease`, and wait for green.
 - [ ] **Step 3:** Give the PR its merge state with the hold until aliases `v1.0.0` is published and the
   shared files still match. The hold ends when the `publish` job of that tag is green in aliases, or the
@@ -136,5 +143,6 @@ fresh systemd container of that image. Without an image it prints `usage: tests/
 | `converge.sh` on Ubuntu 24.04, on the runner itself | `tests/cases.sh` in a systemd container of `ubuntu:24.04` |
 | ntpd inside its AppArmor profile, on Ubuntu only and not asserted | the same, now asserted, in GitHub Actions |
 | `converge.sh` on Debian 13, in a systemd container | `tests/cases.sh`, the same container |
+| ntpsec runs before the role writes its config, so the role has to restart it, on Ubuntu only | the same, on both systems |
 | ntpsec replaces the time service already there | `systemd-timesyncd` in both containers |
 | On pull requests | the same, and on pushes to `main` and version tags |
