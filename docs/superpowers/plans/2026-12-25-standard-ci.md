@@ -27,6 +27,7 @@ https://github.com/michaelrigart/ansible-role-aliases, step 6, signed in commit
 - Images `ubuntu:24.04` and `debian:13`.
 - `tasks`, `handlers`, `templates` and `defaults` do not change.
 - The tests never set the clock of the machine they run on.
+- The role tests run on GitHub only, on the pull request. Locally only checks without a container run.
 - No comments in the code. Nothing in this plan pushes a tag.
 
 ## What is special here
@@ -46,9 +47,9 @@ https://github.com/michaelrigart/ansible-role-aliases, step 6, signed in commit
 
 ## Review focus
 
-1. AppArmor is off or the profile is not loaded in GitHub Actions: `cases.sh` fails (Task 2).
-2. A check fails inside the container: `run.sh` exits non-zero on the host (Task 2).
-3. `run.sh` fails halfway: its container is gone afterwards, so the next run starts (Task 2).
+1. AppArmor is off or the profile is not loaded in GitHub Actions: `cases.sh` fails (Tasks 2 and 4).
+2. A check fails inside the container: `run.sh` exits non-zero on the host, and `ci` is red (Task 4).
+3. `run.sh` fails halfway: its `EXIT` trap removes the container, so the next run starts (Task 2).
 4. No image given: usage and a non-zero exit (Task 2).
 5. A deprecation warning while the command itself succeeds: `lint.sh` fails (proven in aliases; the file
    is the same).
@@ -85,13 +86,10 @@ fresh systemd container of that image. Without an image it prints `usage: tests/
   `securityfs` at `/sys/kernel/security` and fail unless `aa-enabled` succeeds; once the service is
   active, fail unless `/proc/<MainPID of ntpsec>/attr/current` is `/usr/sbin/ntpd (enforce)`. Otherwise
   print that the AppArmor check is skipped. Every other line stays as it is.
-- [ ] **Step 4:** Run it for `ubuntu:24.04` and `debian:13`, one after the other: both end with
-  `All checks passed`, exit 0, and no `ntp-test` container is left.
-- [ ] **Step 5:** Show that it can fail, each time followed by a restore: expect `root:root` as the owner of
-  the statistics folder: `run.sh` exits non-zero with `does not belong to ntpsec`, and no container is
-  left. With `GITHUB_ACTIONS=true` on the Mac, where AppArmor is missing: non-zero. Without an argument:
-  usage, non-zero.
-- [ ] **Step 6:** Commit: `Test both systems in a container with systemd`
+- [ ] **Step 4:** Without a container: `bash -n` accepts both scripts, `tests/run.sh` without an argument
+  prints the usage and exits non-zero, and the diff between `converge.sh` on `origin/main` and `cases.sh`
+  only adds lines.
+- [ ] **Step 5:** Commit: `Test both systems in a container with systemd`
 
 ## Task 3: The workflow and the Galaxy name
 
@@ -110,11 +108,14 @@ fresh systemd container of that image. Without an image it prints `usage: tests/
 
 **Depends on:** Tasks 1 to 3, the final review and Codex's approval
 
-- [ ] **Step 1:** Push the branch and open the PR, with the table below and a link to the spec. `lint`,
-  both `role` jobs and `ci` are green; `publish` is skipped. This is the first proof of systemd and
-  AppArmor in a container there. If ntpd cannot be confined in a container on the runner, the job is red
-  and the fix stays inside `tests/`.
-- [ ] **Step 2:** Give the PR its merge state with the hold until aliases `v1.0.0` is published and the
+- [ ] **Step 1:** Push the branch and open the PR, with the table below, a link to the spec and the
+  sentence that the role tests ran on GitHub only. `lint`, both `role` jobs and `ci` are green; `publish`
+  is skipped. This is the first proof of systemd and AppArmor in a container there. If ntpd cannot be
+  confined in a container on the runner, the job is red and the fix stays inside `tests/`.
+- [ ] **Step 2:** Push one commit in which `cases.sh` expects `/usr/sbin/ntpd (complain)`. Both `role` jobs
+  and `ci` must turn red. Then put the branch back on the reviewed head with `--force-with-lease`, and
+  wait for green.
+- [ ] **Step 3:** Give the PR its merge state with the hold until aliases `v1.0.0` is published and the
   shared files still match.
 
 ## Old and new
