@@ -10,6 +10,7 @@ fi
 name="ntp-test-${1//:/-}"
 
 docker build -t "$name" --build-arg "IMAGE=$1" tests
-trap 'docker rm -f "$name"' EXIT
-docker run -d --name "$name" --privileged --tmpfs /run --tmpfs /run/lock -v "$PWD:/role:ro" "$name"
-docker exec -e GITHUB_ACTIONS "$name" /role/tests/cases.sh
+container=$(docker create --name "$name" --privileged --tmpfs /run --tmpfs /run/lock -v "$PWD:/role:ro" "$name")
+trap 'docker rm -f "$container"' EXIT
+docker start "$container"
+docker exec -e GITHUB_ACTIONS "$container" /role/tests/cases.sh
